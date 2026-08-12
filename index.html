@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=897, height=192, initial-scale=1.0">
+  <title>Audiencia Quividi</title>
+
+  <!-- Open Sans ExtraBold -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,800;1,800&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 897px;
+      height: 192px;
+      overflow: hidden;
+      background: #1237f5;
+    }
+
+    #screen {
+      position: relative;
+      width: 897px;
+      height: 192px;
+      overflow: hidden;
+      background-image: url("fondo.png");
+      background-size: 897px 192px;
+      background-repeat: no-repeat;
+    }
+
+    /*
+      Caja del número.
+      El fondo ya contiene la línea amarilla y el texto "Personas".
+      Solo colocamos el número encima.
+    */
+    #number {
+      position: absolute;
+      left: 470px;
+      top: 7px;
+      width: 385px;
+      height: 120px;
+
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+
+      color: #ffffff;
+      font-family: "Open Sans", Arial, sans-serif;
+      font-size: 100px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -5px;
+      white-space: nowrap;
+
+      /*
+        El número de 100 px puede superar el ancho disponible.
+        Esta escala horizontal mantiene el tamaño vertical de 100 px
+        pero lo comprime para que encaje en la caja.
+      */
+      transform-origin: right center;
+      transform: scaleX(0.76);
+    }
+
+    #number span {
+      display: block;
+    }
+
+    /* Evita que se vea un cursor o selección en pantalla */
+    body {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="screen">
+    <div id="number"><span id="value">—</span></div>
+  </div>
+
+  <script>
+    const API_URL =
+      "https://script.google.com/macros/s/AKfycbwit61z9FuDCP5pg-U9v3Xpa5xl9RSXjbjWFofnY3kmmaR6RKCjqjo2-l5WW0wt5ZYfHQ/exec";
+
+    // Lee el ID desde la URL:
+    // https://tu-github.github.io/tu-repo/?id=141983
+    const params = new URLSearchParams(window.location.search);
+    const screenId = params.get("id");
+
+    const valueElement = document.getElementById("value");
+
+    let currentValue = null;
+
+    function formatNumber(value) {
+      return Number(value).toLocaleString("es-CO");
+    }
+
+    function animateNumber(from, to, duration = 2200) {
+      const startTime = performance.now();
+
+      function frame(now) {
+        const progress = Math.min(
+          (now - startTime) / duration,
+          1
+        );
+
+        // Ease-out: empieza rápido y termina suave.
+        const eased = 1 - Math.pow(1 - progress, 4);
+
+        const value = Math.round(
+          from + (to - from) * eased
+        );
+
+        valueElement.textContent = formatNumber(value);
+
+        if (progress < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          valueElement.textContent = formatNumber(to);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    async function loadData() {
+      if (!screenId) {
+        valueElement.textContent = "—";
+        console.error("Falta el parámetro ?id=");
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          API_URL + "?id=" + encodeURIComponent(screenId) + "&t=" + Date.now(),
+          {
+            method: "GET",
+            cache: "no-store"
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        if (
+          data.error ||
+          data.data === "" ||
+          data.data === null ||
+          data.data === undefined
+        ) {
+          throw new Error("El endpoint no devolvió un dato válido.");
+        }
+
+        const newValue = Number(data.data);
+
+        if (!Number.isFinite(newValue)) {
+          throw new Error("El dato recibido no es numérico.");
+        }
+
+        if (currentValue === null) {
+          // Primera carga: cuenta desde 0.
+          currentValue = 0;
+        }
+
+        if (newValue !== currentValue) {
+          animateNumber(currentValue, newValue);
+          currentValue = newValue;
+        } else {
+          valueElement.textContent = formatNumber(newValue);
+        }
+
+      } catch (error) {
+        console.error("Error cargando Quividi:", error);
+
+        // Si ya tenemos un dato válido, lo conservamos.
+        // Nunca reemplazamos el dato por cero por un error de conexión.
+        if (currentValue !== null) {
+          valueElement.textContent = formatNumber(currentValue);
+        } else {
+          valueElement.textContent = "—";
+        }
+      }
+    }
+
+    // Primera consulta
+    loadData();
+
+    // Revisa el endpoint cada 5 minutos.
+    // No consulta Quividi: solo consulta el dato ya guardado
+    // en el Apps Script / Google Sheet.
+    setInterval(loadData, 5 * 60 * 1000);
+  </script>
+</body>
+</html>
